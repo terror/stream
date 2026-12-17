@@ -56,6 +56,7 @@ use {
     cors::CorsLayer,
     services::{ServeDir, ServeFile},
   },
+  typeshare::typeshare,
   uuid::Uuid,
 };
 

@@ -2,7 +2,7 @@ import { useDisclosure, useToast } from '@chakra-ui/react';
 import { useState } from 'react';
 
 import { fetchClient } from '../lib/fetchClient';
-import { Post as PostType } from '../model/Post';
+import { Post as PostType } from '../lib/types';
 
 export const usePostActions = (onPostDeleted?: () => void) => {
   const toast = useToast({

@@ -20,6 +20,7 @@ impl User {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[typeshare]
 pub(crate) struct StoredUser {
   pub(crate) login: String,
   pub(crate) name: Option<String>,
