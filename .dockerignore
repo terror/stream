@@ -1,0 +1,6 @@
+.env
+.git
+client/dist
+coverage
+node_modules
+target

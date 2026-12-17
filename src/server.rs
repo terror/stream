@@ -56,14 +56,13 @@ impl Server {
         .fallback_service(assets.index)
     }
 
-    axum_server::Server::bind(addr)
-      .serve(
-        router
-          .with_state(State::new(db).await?)
-          .layer(CorsLayer::very_permissive())
-          .into_make_service(),
-      )
-      .await?;
+    axum::serve(
+      TcpListener::bind(addr).await?,
+      router
+        .with_state(State::new(db).await?)
+        .layer(CorsLayer::very_permissive()),
+    )
+    .await?;
 
     Ok(())
   }

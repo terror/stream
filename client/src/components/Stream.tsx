@@ -44,16 +44,6 @@ export const Stream = ({ q }: { q: string | null }) => {
 
   const { DeleteModal } = useDeleteModal();
 
-  useEffect(() => {
-    fetchClient
-      .deserialize<PostType[]>('GET', `/posts?limit=${limit}`)
-      .then((data) => {
-        setPosts(data);
-        if (q && value.current) handleInputChange((value.current.value = q));
-      })
-      .catch((err: any) => console.error(err));
-  }, []);
-
   const handleInputChange = async (query: string) => {
     try {
       setPosts(
@@ -68,6 +58,16 @@ export const Stream = ({ q }: { q: string | null }) => {
       console.log(err);
     }
   };
+
+  useEffect(() => {
+    fetchClient
+      .deserialize<PostType[]>('GET', `/posts?limit=${limit}`)
+      .then((data) => {
+        setPosts(data);
+        if (q && value.current) handleInputChange((value.current.value = q));
+      })
+      .catch((err: any) => console.error(err));
+  }, [q]);
 
   const handleAddWithState = async (data: any) => {
     const newPost = await handleAdd(data);

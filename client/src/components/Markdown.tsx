@@ -4,14 +4,15 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 
-import Renderer from './Renderer';
+import { components } from './Renderer';
 
 export const Markdown = ({ content }: { content: string }) => (
   <ReactMarkdown
-    children={content}
-    components={Renderer()}
+    components={components}
     rehypePlugins={[rehypeKatex]}
     remarkPlugins={[remarkGfm, remarkMath]}
     skipHtml
-  />
+  >
+    {content}
+  </ReactMarkdown>
 );
