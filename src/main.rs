@@ -52,6 +52,7 @@ use {
   },
   time::Duration,
   tokio::net::TcpListener,
+  typeshare::typeshare,
   tower_http::{
     cors::CorsLayer,
     services::{ServeDir, ServeFile},

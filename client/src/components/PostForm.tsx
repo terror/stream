@@ -17,8 +17,8 @@ import {
 } from '@chakra-ui/react';
 import { useState } from 'react';
 
+import { Post as PostType } from '../lib/types';
 import { makeTags } from '../lib/utils';
-import { Post as PostType } from '../model/Post';
 import { Markdown } from './Markdown';
 
 export type PostFormContext =

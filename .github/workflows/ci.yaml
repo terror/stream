@@ -47,6 +47,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,typeshare-cli
+
+      - name: Types
+        run: |
+          just typeshare
+          git diff --exit-code client/src/lib/types.ts
+
       - name: Build
         run: npm run build
 

@@ -16,7 +16,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useDeleteModal } from '../hooks/useDeleteModal';
 import { usePostActions } from '../hooks/usePostActions';
 import { fetchClient } from '../lib/fetchClient';
-import { Post as PostType } from '../model/Post';
+import { Post as PostType } from '../lib/types';
 import { Post } from './Post';
 import { PostForm } from './PostForm';
 

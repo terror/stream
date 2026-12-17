@@ -8,7 +8,7 @@ import { Post as PostComponent } from '../components/Post';
 import { useDeleteModal } from '../hooks/useDeleteModal';
 import { usePostActions } from '../hooks/usePostActions';
 import { fetchClient } from '../lib/fetchClient';
-import { Post as PostType } from '../model/Post';
+import { Post as PostType } from '../lib/types';
 
 export const Post = () => {
   const navigate = useNavigate();

@@ -12,8 +12,8 @@ import {
 import { Link as RouterLink } from 'react-router';
 
 import { useAuth } from '../hooks/useAuth';
+import { Post as PostType } from '../lib/types';
 import { formatDate } from '../lib/utils';
-import { Post as PostType } from '../model/Post';
 import { Markdown } from './Markdown';
 import { PostForm } from './PostForm';
 

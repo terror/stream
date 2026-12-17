@@ -24,7 +24,7 @@ clippy:
   cargo clippy --all-targets --all-features
 
 [group: 'dev']
-dev: services
+dev: services typeshare
   concurrently \
     --kill-others \
     --names 'SERVER,CLIENT' \
@@ -88,6 +88,11 @@ services:
 [group: 'test']
 test:
   cargo test
+
+[group: 'dev']
+typeshare:
+  RUST_LOG=warn typeshare -l typescript -o client/src/lib/types.ts .
+  npx prettier --write client/src/lib/types.ts
 
 [group: 'dev']
 watch +COMMAND='test':
