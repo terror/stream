@@ -58,8 +58,7 @@ impl Db {
     info!("Building session index...");
 
     self
-      .database
-      .collection::<Session>(Db::SESSION_COLLECTION)
+      .sessions()
       .create_index(
         IndexModel::builder()
           .keys(doc! { "expires_at": 1 })
@@ -77,24 +76,19 @@ impl Db {
     Ok(())
   }
 
-  pub(crate) async fn add_session(
-    &self,
-    session: &Session,
-  ) -> Result<InsertOneResult> {
-    Ok(
-      self
-        .database
-        .collection::<Session>(Db::SESSION_COLLECTION)
-        .insert_one(session)
-        .await?,
-    )
+  fn sessions(&self) -> Collection<Session> {
+    self.database.collection(Db::SESSION_COLLECTION)
+  }
+
+  pub(crate) async fn add_session(&self, session: &Session) -> Result {
+    self.sessions().insert_one(session).await?;
+    Ok(())
   }
 
   pub(crate) async fn find_session(&self, id: &str) -> Result<Option<Session>> {
     Ok(
       self
-        .database
-        .collection::<Session>(Db::SESSION_COLLECTION)
+        .sessions()
         .find_one(doc! {
           "_id": id,
           "expires_at": { "$gt": bson::DateTime::now() },
@@ -103,14 +97,9 @@ impl Db {
     )
   }
 
-  pub(crate) async fn delete_session(&self, id: &str) -> Result<DeleteResult> {
-    Ok(
-      self
-        .database
-        .collection::<Session>(Db::SESSION_COLLECTION)
-        .delete_one(doc! { "_id": id })
-        .await?,
-    )
+  pub(crate) async fn delete_session(&self, id: &str) -> Result {
+    self.sessions().delete_one(doc! { "_id": id }).await?;
+    Ok(())
   }
 
   pub(crate) async fn add_post(&self, post: Post) -> Result<InsertOneResult> {
@@ -496,10 +485,7 @@ mod tests {
       Some(&session)
     );
 
-    assert_eq!(
-      db.delete_session(&session.id).await.unwrap().deleted_count,
-      1
-    );
+    db.delete_session(&session.id).await.unwrap();
 
     assert_eq!(db.find_session(&session.id).await.unwrap(), None);
 

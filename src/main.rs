@@ -2,7 +2,7 @@ use {
   crate::{
     arguments::Arguments,
     assets::Assets,
-    auth::{AuthRedirect, COOKIE_NAME, OAuthClient},
+    auth::{AuthRedirect, OAuthClient, SESSION_COOKIE},
     db::Db,
     error::Error,
     post::Post,
@@ -28,10 +28,10 @@ use {
   clap::Parser,
   dotenvy::dotenv,
   futures::stream::TryStreamExt,
-  http::{StatusCode, request::Parts},
+  http::{StatusCode, header::ACCEPT, request::Parts},
   log::{debug, error, info},
   mongodb::{
-    Client, Database, IndexModel,
+    Client, Collection, Database, IndexModel,
     bson::{self, Document, doc},
     options::{ClientOptions, IndexOptions, UpdateModifications},
     results::{CreateIndexResult, DeleteResult, InsertOneResult, UpdateResult},

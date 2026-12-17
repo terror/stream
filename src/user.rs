@@ -69,19 +69,18 @@ where
   ) -> Result<Option<Self>, Self::Rejection> {
     let jar = CookieJar::from_headers(&parts.headers);
 
-    let Some(cookie) = jar.get(COOKIE_NAME) else {
+    let Some(cookie) = jar.get(SESSION_COOKIE) else {
       return Ok(None);
     };
 
-    match Arc::<Db>::from_ref(state)
+    let session = Arc::<Db>::from_ref(state)
       .find_session(cookie.value())
       .await
-    {
-      Ok(session) => Ok(session.map(|session| session.user)),
-      Err(error) => {
+      .map_err(|error| {
         log::error!("Unexpected error loading session: {error}");
-        Err(AuthRedirect)
-      }
-    }
+        AuthRedirect
+      })?;
+
+    Ok(session.map(|session| session.user))
   }
 }
