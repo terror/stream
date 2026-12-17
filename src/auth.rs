@@ -1,6 +1,8 @@
 use super::*;
 
-pub(crate) static COOKIE_NAME: &str = "session";
+pub(crate) const SESSION_COOKIE: &str = "session";
+
+const STATE_COOKIE: &str = "oauth_state";
 
 pub(crate) type OAuthClient = BasicClient<
   EndpointSet,
@@ -19,120 +21,158 @@ impl IntoResponse for AuthRedirect {
 }
 
 #[derive(Debug, Deserialize)]
-#[allow(unused)]
 pub(crate) struct AuthRequest {
-  pub(crate) code: String,
-  pub(crate) state: String,
+  code: String,
+  state: String,
+}
+
+fn cookie(
+  name: &'static str,
+  value: String,
+  max_age: Duration,
+  secure: bool,
+) -> Cookie<'static> {
+  Cookie::build((name, value))
+    .http_only(true)
+    .max_age(max_age)
+    .path("/")
+    .same_site(SameSite::Lax)
+    .secure(secure)
+    .build()
+}
+
+fn removal(name: &'static str) -> Cookie<'static> {
+  Cookie::build(name).path("/").build()
+}
+
+fn verify_state(jar: &CookieJar, state: &str) -> Result {
+  if jar.get(STATE_COOKIE).map(Cookie::value) != Some(state) {
+    return Err(Error(anyhow!("Invalid OAuth state")));
+  }
+
+  Ok(())
+}
+
+async fn github_user(state: &State, code: &str) -> Result<User> {
+  #[derive(Deserialize)]
+  struct AccessToken {
+    access_token: String,
+  }
+
+  let client = &state.oauth_client;
+
+  let redirect_uri = client.redirect_uri().expect("Missing redirect url");
+
+  let token = state
+    .request_client
+    .post(client.token_uri().as_str())
+    .header(ACCEPT, "application/json")
+    .form(&[
+      ("client_id", client.client_id().as_str()),
+      ("client_secret", &state.client_secret),
+      ("code", code),
+      ("redirect_uri", redirect_uri.as_str()),
+    ])
+    .send()
+    .await?
+    .json::<AccessToken>()
+    .await?;
+
+  Ok(
+    state
+      .request_client
+      .get("https://api.github.com/user")
+      .bearer_auth(token.access_token)
+      .send()
+      .await?
+      .json::<User>()
+      .await?,
+  )
 }
 
 pub(crate) async fn login(
   AppState(state): AppState<State>,
+  jar: CookieJar,
 ) -> impl IntoResponse {
-  Redirect::to(
-    state
-      .oauth_client
-      .authorize_url(CsrfToken::new_random)
-      .url()
-      .0
-      .as_ref(),
-  )
-}
+  let (url, csrf_token) = state
+    .oauth_client
+    .authorize_url(CsrfToken::new_random)
+    .url();
 
-#[derive(Debug, Deserialize)]
-#[allow(unused)]
-struct AccessTokenResponse {
-  access_token: String,
-  token_type: String,
-  scope: String,
+  let cookie = cookie(
+    STATE_COOKIE,
+    csrf_token.into_secret(),
+    Duration::minutes(10),
+    state.secure_cookies,
+  );
+
+  (jar.add(cookie), Redirect::to(url.as_str()))
 }
 
 pub(crate) async fn authorized(
   Query(query): Query<AuthRequest>,
   AppState(state): AppState<State>,
+  jar: CookieJar,
 ) -> Result<impl IntoResponse> {
-  debug!("Fetching token from oauth client...");
+  verify_state(&jar, &query.state)?;
 
-  let client_id = state.oauth_client.client_id().to_string();
+  let session = Session::new(github_user(&state, &query.code).await?);
 
-  let redirect_uri = state
-    .oauth_client
-    .redirect_uri()
-    .expect("Missing redirect url")
-    .to_string();
+  state.db.add_session(&session).await?;
 
-  let params = [
-    ("client_id", client_id.as_str()),
-    ("client_secret", &state.client_secret),
-    ("code", &query.code),
-    ("redirect_uri", redirect_uri.as_str()),
-  ];
-
-  let response = state
-    .request_client
-    .post("https://github.com/login/oauth/access_token")
-    .form(&params)
-    .header("Accept", "application/json")
-    .send()
-    .await?
-    .json::<AccessTokenResponse>()
-    .await?;
-
-  let mut session = Session::new();
-
-  session.expire_in(Duration::from_secs(60 * 60 * 24 * 7));
-
-  debug!("Inserting user data into session...");
-
-  session.insert(
-    "user",
-    state
-      .request_client
-      .get("https://api.github.com/user")
-      .bearer_auth(response.access_token)
-      .send()
-      .await?
-      .json::<User>()
-      .await?,
-  )?;
-
-  let mut headers = HeaderMap::new();
-
-  headers.insert(
-    SET_COOKIE,
-    format!(
-      "{}={}; SameSite=Lax; Path=/",
-      COOKIE_NAME,
-      state
-        .session_store
-        .store_session(session)
-        .await?
-        .ok_or(anyhow!("Failed to store session"))?
-    )
-    .parse()?,
+  let cookie = cookie(
+    SESSION_COOKIE,
+    session.id,
+    Session::DURATION,
+    state.secure_cookies,
   );
 
-  debug!("User authorized, redirecting to client...");
-
-  Ok((headers, Redirect::to(&state.client_url)))
+  Ok((
+    jar.remove(removal(STATE_COOKIE)).add(cookie),
+    Redirect::to(&state.client_url),
+  ))
 }
 
 pub(crate) async fn logout(
   AppState(state): AppState<State>,
-  TypedHeader(cookies): TypedHeader<Cookie>,
+  jar: CookieJar,
 ) -> Result<impl IntoResponse> {
-  let cookie = cookies
-    .get(COOKIE_NAME)
-    .ok_or(anyhow!("Failed to get cookie"))?;
+  if let Some(cookie) = jar.get(SESSION_COOKIE) {
+    state.db.delete_session(cookie.value()).await?;
+  }
 
-  let session =
-    match state.session_store.load_session(cookie.to_string()).await? {
-      Some(session) => session,
-      None => return Ok(Redirect::to(&state.client_url)),
-    };
+  Ok((
+    jar.remove(removal(SESSION_COOKIE)),
+    Redirect::to(&state.client_url),
+  ))
+}
 
-  debug!("Destroying session...");
+#[cfg(test)]
+mod tests {
+  use {super::*, pretty_assertions::assert_eq};
 
-  state.session_store.destroy_session(session).await?;
+  #[test]
+  fn cookie_attributes() {
+    assert_eq!(
+      cookie("foo", "bar".into(), Duration::minutes(1), true).to_string(),
+      "foo=bar; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=60",
+    );
+  }
 
-  Ok(Redirect::to(&state.client_url))
+  #[test]
+  fn state_verification() {
+    #[track_caller]
+    fn case(jar: &CookieJar, state: &str, expected: Result<(), &str>) {
+      assert_eq!(
+        verify_state(jar, state).map_err(|error| error.to_string()),
+        expected.map_err(str::to_string),
+      );
+    }
+
+    let jar = CookieJar::new().add(Cookie::new(STATE_COOKIE, "foo"));
+
+    case(&jar, "foo", Ok(()));
+    case(&jar, "bar", Err("Invalid OAuth state"));
+    case(&CookieJar::new(), "foo", Err("Invalid OAuth state"));
+  }
 }
