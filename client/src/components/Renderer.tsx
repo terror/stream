@@ -16,11 +16,10 @@ import {
   Thead,
   Tr,
   UnorderedList,
+  chakra,
   useColorMode,
 } from '@chakra-ui/react';
-import { chakra } from '@chakra-ui/system';
-import deepmerge from 'deepmerge';
-import * as React from 'react';
+import { ReactNode, isValidElement } from 'react';
 import { Components } from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import {
@@ -28,251 +27,163 @@ import {
   nord,
 } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
-type GetCoreProps = {
-  children?: React.ReactNode;
-  'data-sourcepos'?: any;
+const useCodeBackground = () => {
+  const { colorMode } = useColorMode();
+  return colorMode === 'light' ? '#DEE3EB' : '#1A1A1A';
 };
 
-function getCoreProps(props: GetCoreProps): any {
-  return props['data-sourcepos']
-    ? { 'data-sourcepos': props['data-sourcepos'] }
-    : {};
-}
+const CodeBlock = ({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: ReactNode;
+}) => {
+  const { colorMode } = useColorMode();
 
-interface Defaults extends Components {
-  heading?: Components['h1'];
-}
+  const background = useCodeBackground();
 
-export const defaults: Defaults = {
-  p: (props) => {
-    return <Text fontWeight='medium'>{props.children}</Text>;
-  },
+  const match = /language-(\w+)/.exec(className || '');
 
-  em: (props) => {
-    return (
-      <Text fontWeight='medium' as='em'>
-        {props.children}
-      </Text>
-    );
-  },
+  return match ? (
+    <SyntaxHighlighter
+      PreTag='div'
+      customStyle={{
+        borderRadius: '10px',
+        fontSize: '14px',
+        background,
+      }}
+      language={match[1]}
+      style={colorMode === 'light' ? coldarkCold : nord}
+    >
+      {String(children).replace(/\n$/, '')}
+    </SyntaxHighlighter>
+  ) : (
+    <Code
+      background={background}
+      borderRadius='xl'
+      className={className}
+      display='block'
+      fontFamily='"Fira Code", Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace'
+      fontSize='sm'
+      overflow='auto'
+      p='4'
+      w='full'
+      whiteSpace='pre'
+    >
+      {children}
+    </Code>
+  );
+};
 
-  blockquote: (props) => {
-    return (
-      <Box borderLeft='4px' borderColor='gray.300' pl={2} lineHeight='lg'>
-        <Text color={'gray'} fontStyle='italic' fontWeight='medium'>
-          {props.children}
-        </Text>
-      </Box>
-    );
-  },
+const InlineCode = ({ children }: { children?: ReactNode }) => {
+  const background = useCodeBackground();
 
-  code: ({ inline, className, children }) => {
-    const { colorMode } = useColorMode();
+  return (
+    <Code background={background} borderRadius='md' p='1'>
+      {children}
+    </Code>
+  );
+};
 
-    const background = colorMode === 'light' ? '#DEE3EB' : '#1A1A1A';
+const headingSizes = ['2xl', 'xl', 'lg', 'md', 'sm', 'xs'];
 
-    if (inline) {
-      return (
-        <Code background={background} borderRadius='md' p='1'>
-          {children}
-        </Code>
-      );
-    }
+const heading =
+  (level: number): Components['h1'] =>
+  ({ children }) => (
+    <Heading as={`h${level}` as 'h1'} size={headingSizes[level - 1]}>
+      {children}
+    </Heading>
+  );
 
-    const match = /language-(\w+)/.exec(className || '');
+export const components: Components = {
+  p: ({ children }) => <Text fontWeight='medium'>{children}</Text>,
 
-    return match ? (
-      <SyntaxHighlighter
-        PreTag='div'
-        children={String(children).replace(/\n$/, '')}
-        customStyle={{
-          borderRadius: '10px',
-          fontSize: '14px',
-          background,
-        }}
-        language={match[1]}
-        style={colorMode === 'light' ? coldarkCold : nord}
-      />
-    ) : (
-      <Code
-        background={background}
-        borderRadius='xl'
-        children={children}
-        className={className}
-        display='block'
-        fontFamily='"Fira Code", Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace'
-        fontSize='sm'
-        overflow='auto'
-        p='4'
-        w='full'
-        whiteSpace='pre'
-      />
-    );
-  },
+  em: ({ children }) => (
+    <Text fontWeight='medium' as='em'>
+      {children}
+    </Text>
+  ),
 
-  del: (props) => {
-    return <Text as='del'>{props.children}</Text>;
-  },
-
-  hr: (_) => {
-    return <Divider />;
-  },
-
-  a: Link,
-
-  img: Image,
-
-  text: (props) => {
-    return (
-      <Text fontWeight='medium' as='span'>
-        {props.children}
-      </Text>
-    );
-  },
-
-  ul: (props) => {
-    const { ordered, children, depth } = props;
-
-    const attrs = getCoreProps(props);
-
-    let Element = UnorderedList;
-
-    let styleType = 'disc';
-
-    if (ordered) {
-      Element = OrderedList;
-      styleType = 'decimal';
-    }
-
-    if (depth === 1) styleType = 'circle';
-
-    return (
-      <Element
-        as={ordered ? 'ol' : 'ul'}
-        fontWeight='medium'
-        pl={4}
-        styleType={styleType}
-        {...attrs}
-      >
+  blockquote: ({ children }) => (
+    <Box borderLeft='4px' borderColor='gray.300' pl={2} lineHeight='lg'>
+      <Text color={'gray'} fontStyle='italic' fontWeight='medium'>
         {children}
-      </Element>
-    );
-  },
+      </Text>
+    </Box>
+  ),
 
-  ol: (props) => {
-    const { ordered, children, depth } = props;
+  pre: ({ children }) => (
+    <chakra.pre>
+      {isValidElement<{ className?: string; children?: ReactNode }>(
+        children
+      ) ? (
+        <CodeBlock className={children.props.className}>
+          {children.props.children}
+        </CodeBlock>
+      ) : (
+        children
+      )}
+    </chakra.pre>
+  ),
 
-    const attrs = getCoreProps(props);
+  code: ({ children }) => <InlineCode>{children}</InlineCode>,
 
-    let Element = UnorderedList;
+  del: ({ children }) => <Text as='del'>{children}</Text>,
 
-    let styleType = 'disc';
+  hr: () => <Divider />,
 
-    if (ordered) {
-      Element = OrderedList;
-      styleType = 'decimal';
-    }
+  a: ({ href, children }) => <Link href={href}>{children}</Link>,
 
-    if (depth === 1) styleType = 'circle';
+  img: ({ src, alt }) => <Image src={src} alt={alt} />,
 
-    return (
-      <Element
-        as={ordered ? 'ol' : 'ul'}
-        fontWeight='medium'
-        pl={4}
-        styleType={styleType}
-        {...attrs}
-      >
-        {children}
-      </Element>
-    );
-  },
+  ul: ({ children }) => (
+    <UnorderedList
+      fontWeight='medium'
+      pl={4}
+      styleType='disc'
+      sx={{ ul: { listStyleType: 'circle' } }}
+    >
+      {children}
+    </UnorderedList>
+  ),
 
-  li: (props) => {
-    const { children, checked } = props;
+  ol: ({ children }) => (
+    <OrderedList fontWeight='medium' pl={4} styleType='decimal'>
+      {children}
+    </OrderedList>
+  ),
 
-    let checkbox = null;
+  li: ({ className, children }) => (
+    <ListItem
+      fontWeight='medium'
+      listStyleType={className?.includes('task-list-item') ? 'none' : 'inherit'}
+    >
+      {children}
+    </ListItem>
+  ),
 
-    if (checked !== null && checked !== undefined) {
-      checkbox = (
-        <Checkbox isChecked={checked} isReadOnly>
-          {children.slice(1)}
-        </Checkbox>
-      );
-    }
+  input: ({ type, checked }) =>
+    type === 'checkbox' ? (
+      <Checkbox isChecked={checked} isReadOnly mr='2' verticalAlign='middle' />
+    ) : null,
 
-    return (
-      <ListItem
-        fontWeight='medium'
-        listStyleType={checked !== null ? 'none' : 'inherit'}
-        {...getCoreProps(props)}
-      >
-        {checkbox || children}
-      </ListItem>
-    );
-  },
+  h1: heading(1),
+  h2: heading(2),
+  h3: heading(3),
+  h4: heading(4),
+  h5: heading(5),
+  h6: heading(6),
 
-  heading: (props) => {
-    return (
-      <Heading
-        as={`h${props.level}`}
-        size={['2xl', 'xl', 'lg', 'md', 'sm', 'xs'][`${props.level - 1}`]}
-        {...getCoreProps(props)}
-      >
-        {props.children}
-      </Heading>
-    );
-  },
+  table: ({ children }) => <Table>{children}</Table>,
 
-  pre: (props) => {
-    return <chakra.pre {...getCoreProps(props)}>{props.children}</chakra.pre>;
-  },
+  thead: ({ children }) => <Thead>{children}</Thead>,
 
-  table: Table,
+  tbody: ({ children }) => <Tbody>{children}</Tbody>,
 
-  thead: Thead,
+  tr: ({ children }) => <Tr>{children}</Tr>,
 
-  tbody: Tbody,
+  td: ({ children }) => <Td>{children}</Td>,
 
-  tr: (props) => <Tr>{props.children}</Tr>,
-
-  td: (props) => <Td>{props.children}</Td>,
-
-  th: (props) => <Th>{props.children}</Th>,
+  th: ({ children }) => <Th>{children}</Th>,
 };
-
-const Renderer = (theme?: Defaults, merge = true): Components => {
-  const elements = {
-    p: defaults.p,
-    em: defaults.em,
-    blockquote: defaults.blockquote,
-    code: defaults.code,
-    del: defaults.del,
-    hr: defaults.hr,
-    a: defaults.a,
-    img: defaults.img,
-    text: defaults.text,
-    ul: defaults.ul,
-    ol: defaults.ol,
-    li: defaults.li,
-    h1: defaults.heading,
-    h2: defaults.heading,
-    h3: defaults.heading,
-    h4: defaults.heading,
-    h5: defaults.heading,
-    h6: defaults.heading,
-    pre: defaults.pre,
-    table: defaults.table,
-    thead: defaults.thead,
-    tbody: defaults.tbody,
-    tr: defaults.tr,
-    td: defaults.td,
-    th: defaults.th,
-  };
-
-  if (theme && merge) return deepmerge(elements, theme);
-
-  return elements;
-};
-
-export default Renderer;

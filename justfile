@@ -59,7 +59,7 @@ lint:
 
 [group: 'dev']
 restart:
-  docker-compose down --volumes && just services
+  docker compose down --volumes && just services
 
 [group: 'dev']
 run *args:
@@ -83,7 +83,7 @@ serve:
 
 [group: 'dev']
 services:
-  docker-compose up -d
+  docker compose up -d
 
 [group: 'test']
 test:

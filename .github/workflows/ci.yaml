@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download actionlint
         id: actionlint
@@ -29,10 +29,15 @@ jobs:
         run: ${{ steps.actionlint.outputs.executable }} -color
 
   client:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
 
       - name: Info
         run: |
@@ -40,7 +45,7 @@ jobs:
           npm --version
 
       - name: Install dependencies
-        run: npm i --frozen-lockfile
+        run: npm ci
 
       - name: Build
         run: npm run build
@@ -52,24 +57,24 @@ jobs:
         run: npm run lint
 
   coverage:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
 
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
       RUSTFLAGS: --deny warnings
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: npm i --frozen-lockfile
+      - uses: actions/checkout@v7
 
       - name: Install toolchain
-        id: toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
-          target: x86_64-unknown-linux-musl
           components: llvm-tools-preview
 
       - uses: Swatinem/rust-cache@v2
@@ -77,17 +82,7 @@ jobs:
       - name: Info
         run: |
           cargo --version
-          node --version
-          npm --version
           rustup --version
-
-      - name: Install mongodb
-        run: |
-          brew tap mongodb/brew
-          brew install mongodb-community@7.0
-          echo -e 'replication:\n  replSetName: rs0' >> /opt/homebrew/etc/mongod.conf
-          brew services start mongodb-community@7.0
-          mongosh --eval 'rs.initiate()'
 
       - name: Install grcov
         run: cargo install grcov
@@ -96,34 +91,31 @@ jobs:
         run: ./bin/coverage release
 
       - name: Upload to codecov.io
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           files: coverage/*.lcov
 
   server:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
 
     env:
       RUSTFLAGS: --deny warnings
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install rust toolchain components
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-          toolchain: stable
 
       - uses: Swatinem/rust-cache@v2
-
-      - name: Install mongodb
-        run: |
-          brew tap mongodb/brew
-          brew install mongodb-community@7.0
-          echo -e 'replication:\n  replSetName: rs0' >> /opt/homebrew/etc/mongod.conf
-          brew services start mongodb-community@7.0
-          mongosh --eval 'rs.initiate()'
 
       - name: Info
         run: |
@@ -133,11 +125,11 @@ jobs:
 
       - name: Forbid
         run: |
-          brew install ripgrep
+          sudo apt-get install -y ripgrep
           ./bin/forbid
 
       - name: Unused dependencies
-        uses: bnjbvr/cargo-machete@main
+        uses: bnjbvr/cargo-machete@v0.10.1
 
       - name: Build
         run: cargo build --workspace --all-features --all-targets
