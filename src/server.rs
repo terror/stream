@@ -38,7 +38,7 @@ impl Server {
     let mut router = Router::new()
       .route("/api/auth/authorized", get(auth::authorized))
       .route("/api/auth/login", get(auth::login))
-      .route("/api/auth/logout", get(auth::logout))
+      .route("/api/auth/logout", post(auth::logout))
       .route(
         "/api/posts",
         post(posts::add_post)
@@ -59,7 +59,7 @@ impl Server {
     axum::serve(
       TcpListener::bind(addr).await?,
       router
-        .with_state(State::new(db).await?)
+        .with_state(State::new(db)?)
         .layer(CorsLayer::very_permissive()),
     )
     .await?;

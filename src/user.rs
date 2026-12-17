@@ -2,7 +2,7 @@ use super::*;
 
 const ADMINS: [u64; 1] = [31192478];
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct User {
   pub(crate) id: u64,
   pub(crate) login: String,
@@ -41,7 +41,7 @@ pub(crate) async fn get_user(
 
 impl<S> FromRequestParts<S> for User
 where
-  MongodbSessionStore: FromRef<S>,
+  Arc<Db>: FromRef<S>,
   S: Send + Sync,
 {
   type Rejection = AuthRedirect;
@@ -50,37 +50,15 @@ where
     parts: &mut Parts,
     state: &S,
   ) -> Result<Self, Self::Rejection> {
-    let session_store = MongodbSessionStore::from_ref(state);
-
-    let cookies = parts.extract::<TypedHeader<Cookie>>().await.map_err(
-      |error| match *error.name() {
-        header::COOKIE => match error.reason() {
-          TypedHeaderRejectionReason::Missing => AuthRedirect,
-          _ => {
-            log::error!("Unexpected error getting cookie header(s): {error}");
-            AuthRedirect
-          }
-        },
-        _ => {
-          log::error!("Unexpected error getting cookies: {error}");
-          AuthRedirect
-        }
-      },
-    )?;
-
-    let session = session_store
-      .load_session(cookies.get(COOKIE_NAME).ok_or(AuthRedirect)?.to_owned())
-      .await
-      .unwrap()
-      .ok_or(AuthRedirect)?;
-
-    session.get::<User>("user").ok_or(AuthRedirect)
+    <Self as OptionalFromRequestParts<S>>::from_request_parts(parts, state)
+      .await?
+      .ok_or(AuthRedirect)
   }
 }
 
 impl<S> OptionalFromRequestParts<S> for User
 where
-  MongodbSessionStore: FromRef<S>,
+  Arc<Db>: FromRef<S>,
   S: Send + Sync,
 {
   type Rejection = AuthRedirect;
@@ -89,31 +67,21 @@ where
     parts: &mut Parts,
     state: &S,
   ) -> Result<Option<Self>, Self::Rejection> {
-    let session_store = MongodbSessionStore::from_ref(state);
+    let jar = CookieJar::from_headers(&parts.headers);
 
-    let cookies = match parts.extract::<Option<TypedHeader<Cookie>>>().await {
-      Ok(Some(TypedHeader(cookies))) => cookies,
-      Ok(None) => return Ok(None),
-      Err(error) => {
-        log::error!("Unexpected error getting cookie header(s): {error}");
-        return Err(AuthRedirect);
-      }
+    let Some(cookie) = jar.get(COOKIE_NAME) else {
+      return Ok(None);
     };
 
-    let cookie = match cookies.get(COOKIE_NAME) {
-      Some(cookie) => cookie,
-      None => return Ok(None),
-    };
-
-    let session = match session_store.load_session(cookie.to_owned()).await {
-      Ok(Some(session)) => session,
-      Ok(None) => return Ok(None),
+    match Arc::<Db>::from_ref(state)
+      .find_session(cookie.value())
+      .await
+    {
+      Ok(session) => Ok(session.map(|session| session.user)),
       Err(error) => {
         log::error!("Unexpected error loading session: {error}");
-        return Err(AuthRedirect);
+        Err(AuthRedirect)
       }
-    };
-
-    Ok(session.get::<User>("user"))
+    }
   }
 }

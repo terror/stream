@@ -7,15 +7,14 @@ use {
     error::Error,
     post::Post,
     server::Server,
+    session::Session,
     state::State,
     subcommand::Subcommand,
     user::{StoredUser, User},
   },
   anyhow::anyhow,
-  async_mongodb_session::MongodbSessionStore,
-  async_session::{Session, SessionStore},
   axum::{
-    Json, RequestPartsExt,
+    Json,
     extract::{
       FromRef, FromRequestParts, OptionalFromRequestParts, Path, Query,
       State as AppState,
@@ -24,22 +23,16 @@ use {
     routing::Router,
     routing::{get, post},
   },
-  axum_extra::{
-    TypedHeader, headers::Cookie, typed_header::TypedHeaderRejectionReason,
-  },
+  axum_extra::extract::cookie::{Cookie, CookieJar, SameSite},
   chrono::prelude::*,
   clap::Parser,
   dotenvy::dotenv,
   futures::stream::TryStreamExt,
-  http::{
-    HeaderMap, StatusCode,
-    header::{self, SET_COOKIE},
-    request::Parts,
-  },
+  http::{StatusCode, request::Parts},
   log::{debug, error, info},
   mongodb::{
     Client, Database, IndexModel,
-    bson::{Document, doc},
+    bson::{self, Document, doc},
     options::{ClientOptions, IndexOptions, UpdateModifications},
     results::{CreateIndexResult, DeleteResult, InsertOneResult, UpdateResult},
   },
@@ -55,8 +48,9 @@ use {
     path::PathBuf,
     process,
     sync::Arc,
-    time::Duration,
+    time::SystemTime,
   },
+  time::Duration,
   tokio::net::TcpListener,
   tower_http::{
     cors::CorsLayer,
@@ -77,6 +71,7 @@ mod post;
 mod posts;
 mod search;
 mod server;
+mod session;
 mod state;
 mod subcommand;
 mod user;

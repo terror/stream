@@ -7,6 +7,7 @@ pub(crate) struct Db {
 
 impl Db {
   const POST_COLLECTION: &'static str = "posts";
+  const SESSION_COLLECTION: &'static str = "sessions";
   const USER_COLLECTION: &'static str = "users";
 
   pub(crate) async fn connect(db_name: &str) -> Result<Self> {
@@ -34,10 +35,6 @@ impl Db {
     })
   }
 
-  pub(crate) fn name(&self) -> &str {
-    self.database.name()
-  }
-
   pub(crate) async fn index(&self) -> Result {
     info!("Building post index...");
 
@@ -58,7 +55,62 @@ impl Db {
 
     info!("Post index complete.");
 
+    info!("Building session index...");
+
+    self
+      .database
+      .collection::<Session>(Db::SESSION_COLLECTION)
+      .create_index(
+        IndexModel::builder()
+          .keys(doc! { "expires_at": 1 })
+          .options(
+            IndexOptions::builder()
+              .expire_after(std::time::Duration::ZERO)
+              .build(),
+          )
+          .build(),
+      )
+      .await?;
+
+    info!("Session index complete.");
+
     Ok(())
+  }
+
+  pub(crate) async fn add_session(
+    &self,
+    session: &Session,
+  ) -> Result<InsertOneResult> {
+    Ok(
+      self
+        .database
+        .collection::<Session>(Db::SESSION_COLLECTION)
+        .insert_one(session)
+        .await?,
+    )
+  }
+
+  pub(crate) async fn find_session(&self, id: &str) -> Result<Option<Session>> {
+    Ok(
+      self
+        .database
+        .collection::<Session>(Db::SESSION_COLLECTION)
+        .find_one(doc! {
+          "_id": id,
+          "expires_at": { "$gt": bson::DateTime::now() },
+        })
+        .await?,
+    )
+  }
+
+  pub(crate) async fn delete_session(&self, id: &str) -> Result<DeleteResult> {
+    Ok(
+      self
+        .database
+        .collection::<Session>(Db::SESSION_COLLECTION)
+        .delete_one(doc! { "_id": id })
+        .await?,
+    )
   }
 
   pub(crate) async fn add_post(&self, post: Post) -> Result<InsertOneResult> {
@@ -429,6 +481,36 @@ mod tests {
     .unwrap();
 
     assert_eq!(db.search("foo").await.unwrap().len(), 1);
+  }
+
+  #[tokio::test(flavor = "multi_thread")]
+  async fn sessions() {
+    let TestContext { db, .. } = TestContext::new().await;
+
+    let session = Session::new(User::default());
+
+    db.add_session(&session).await.unwrap();
+
+    assert_eq!(
+      db.find_session(&session.id).await.unwrap().as_ref(),
+      Some(&session)
+    );
+
+    assert_eq!(
+      db.delete_session(&session.id).await.unwrap().deleted_count,
+      1
+    );
+
+    assert_eq!(db.find_session(&session.id).await.unwrap(), None);
+
+    let expired = Session {
+      expires_at: bson::DateTime::from_millis(0),
+      ..Session::new(User::default())
+    };
+
+    db.add_session(&expired).await.unwrap();
+
+    assert_eq!(db.find_session(&expired.id).await.unwrap(), None);
   }
 
   #[tokio::test(flavor = "multi_thread")]

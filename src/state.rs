@@ -7,7 +7,7 @@ pub(crate) struct State {
   pub(crate) db: Arc<Db>,
   pub(crate) oauth_client: OAuthClient,
   pub(crate) request_client: reqwest::Client,
-  pub(crate) session_store: MongodbSessionStore,
+  pub(crate) secure_cookies: bool,
 }
 
 impl FromRef<State> for Arc<Db> {
@@ -21,22 +21,24 @@ impl FromRef<State> for OAuthClient {
   }
 }
 
-impl FromRef<State> for MongodbSessionStore {
-  fn from_ref(state: &State) -> Self {
-    state.session_store.clone()
-  }
-}
-
 impl State {
-  pub(crate) async fn new(db: Arc<Db>) -> Result<Self> {
+  pub(crate) fn new(db: Arc<Db>) -> Result<Self> {
     let client_secret = env::var("GITHUB_CLIENT_SECRET")
       .expect("Missing GITHUB_CLIENT_SECRET environment variable.");
+
+    let redirect_url =
+      RedirectUrl::new(env::var("GITHUB_REDIRECT_URL").unwrap_or_else(|_| {
+        "http://127.0.0.1:8080/api/auth/authorized".into()
+      }))
+      .expect("Invalid redirect url.");
+
+    let secure_cookies = redirect_url.url().scheme() == "https";
 
     Ok(Self {
       client_url: env::var("CLIENT_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:5173".into()),
       client_secret: client_secret.clone(),
-      db: db.clone(),
+      db,
       oauth_client: BasicClient::new(ClientId::new(
         env::var("GITHUB_CLIENT_ID")
           .expect("Missing GITHUB_CLIENT_ID environment variable."),
@@ -52,12 +54,7 @@ impl State {
         .expect("Invalid token url."),
       )
       .set_auth_type(AuthType::RequestBody)
-      .set_redirect_uri(
-        RedirectUrl::new(env::var("GITHUB_REDIRECT_URL").unwrap_or_else(
-          |_| "http://127.0.0.1:8080/api/auth/authorized".into(),
-        ))
-        .expect("Invalid redirect url."),
-      ),
+      .set_redirect_uri(redirect_url),
       request_client: reqwest::Client::builder()
         .user_agent(format!(
           "{}/{}",
@@ -65,13 +62,7 @@ impl State {
           env!("CARGO_PKG_VERSION")
         ))
         .build()?,
-      session_store: MongodbSessionStore::new(
-        &env::var("MONGODB_URL")
-          .unwrap_or_else(|_| "mongodb://localhost:27017".into()),
-        db.name(),
-        "store",
-      )
-      .await?,
+      secure_cookies,
     })
   }
 }
