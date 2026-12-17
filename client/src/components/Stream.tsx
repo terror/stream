@@ -159,9 +159,9 @@ export const Stream = ({ q }: { q: string | null }) => {
           next={fetchMore}
           style={{ overflowY: 'hidden' }}
         >
-          {posts.map((post, i) => (
+          {posts.map((post) => (
             <Post
-              key={i}
+              key={post._id}
               onDelete={handleDeleteWithState}
               onTagClick={handleTagClick}
               onUpdate={handleUpdateWithState}
