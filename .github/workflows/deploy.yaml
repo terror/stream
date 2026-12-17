@@ -11,13 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build Docker image
-        run:
-          docker build -t registry.heroku.com/${{ secrets.HEROKU_APP
-          }}/web:latest .
-
-      - name: Docker image info
-        run: docker images
+      - uses: docker/setup-buildx-action@v4
 
       - name: Install Heroku CLI
         run: curl https://cli-assets.heroku.com/install.sh | sh
@@ -27,8 +21,15 @@ jobs:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: heroku container:login
 
-      - name: Push Docker image
-        run: docker push registry.heroku.com/${{ secrets.HEROKU_APP }}/web
+      - name: Build and push Docker image
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --sbom=false \
+            --output type=registry,oci-mediatypes=false \
+            --tag registry.heroku.com/${{ secrets.HEROKU_APP }}/web:latest \
+            .
 
       - name: Release
         env:
